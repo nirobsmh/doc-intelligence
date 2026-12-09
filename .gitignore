@@ -1,0 +1,16 @@
+.env
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/
+.coverage
+htmlcov/
+data/
+backend/data/
+backend/eval/dataset/
+backend/eval/heldout/
+backend/eval/results/*.json
+node_modules/
+.next/
+frontend/out/
+.DS_Store
