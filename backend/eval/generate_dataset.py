@@ -2,6 +2,7 @@
 
     uv run python -m eval.generate_dataset --n 40 --seed 7
     uv run python -m eval.generate_dataset --seed 2027 --out eval/heldout   # held-out set, never tuned on
+    uv run python -m eval.generate_dataset --unseen --seed 99 --out eval/unseen   # layouts never tuned on
 """
 
 import argparse
@@ -21,6 +22,7 @@ def main() -> None:
     ap.add_argument("--n", type=int, default=40, help="base number of invoices")
     ap.add_argument("--seed", type=int, default=7)
     ap.add_argument("--out", type=Path, default=OUT, help="output directory")
+    ap.add_argument("--unseen", action="store_true", help="use the alternative layouts in synth.ALT_LAYOUTS")
     args = ap.parse_args()
     out: Path = args.out
 
@@ -33,6 +35,12 @@ def main() -> None:
         (out / name).write_bytes(data)
         labels.append({"file": name, "kind": kind, "expect_failure": expect_failure,
                        "invoices": [synth.truth_dict(i) for i in invoices]})
+
+    if args.unseen:
+        build_unseen(args.n, rng, counter, add)
+        (out / "labels.json").write_text(json.dumps(labels, indent=2))
+        print(f"Wrote {len(labels)} files to {out}")
+        return
 
     for i in range(args.n):
         inv = synth.make_invoice(rng, next(counter))
@@ -83,6 +91,25 @@ def main() -> None:
 
     (out / "labels.json").write_text(json.dumps(labels, indent=2))
     print(f"Wrote {len(labels)} files to {out}")
+
+
+def build_unseen(n: int, rng: random.Random, counter, add) -> None:
+    """Each of the 3 alternative layouts as a digital PDF, a good scan, a poor phone photo and a bad-total PDF."""
+    for i in range(n):
+        inv = synth.make_alt_invoice(rng, next(counter))
+        layout = synth.ALT_LAYOUTS[i % len(synth.ALT_LAYOUTS)]
+        variant = i % 4
+        if variant == 0:
+            add(f"{layout}_digital_{i:03d}.pdf", synth.alt_pdf_bytes([inv], layout), [inv], "pdf_digital")
+        elif variant == 1:
+            img = synth.degrade(synth.rasterize(synth.alt_pdf_bytes([inv], layout))[0], rng, "good")
+            add(f"{layout}_scan_{i:03d}.pdf", synth.scanned_pdf_bytes([img]), [inv], "pdf_scanned")
+        elif variant == 2:
+            img = synth.degrade(synth.rasterize(synth.alt_pdf_bytes([inv], layout))[0], rng, "poor")
+            add(f"{layout}_photo_poor_{i:03d}.jpg", synth.image_bytes(img, "JPEG"), [inv], "image_poor")
+        else:
+            bad = replace(inv, total=str(Decimal(inv.total) + Decimal("10.00")), expected_issue="total_mismatch")
+            add(f"{layout}_bad_total_{i:03d}.pdf", synth.alt_pdf_bytes([bad], layout), [bad], "pdf_digital")
 
 
 if __name__ == "__main__":

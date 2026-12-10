@@ -211,3 +211,172 @@ def truth_dict(inv: TruthInvoice) -> dict:
     d = asdict(inv)
     d.pop("symbol")
     return d
+
+
+# ---------------- Unseen layouts (held out from all heuristic tuning) ----------------
+# Different wording, positions, date/number formats and distractors than draw_invoice, to test whether an
+# extractor generalizes beyond the one layout it was tuned on. Names are disjoint from SUPPLIERS/CUSTOMERS.
+
+ALT_SUPPLIERS = ["Karnaphuli Medical Traders", "Lumen Diagnostics GmbH", "Harborview Office Depot",
+                 "Shapla Pharma Distribution", "Brightline IT Services", "Jamuna Linen & Uniforms"]
+ALT_CUSTOMERS = ["Sunrise Elder Care", "Mirpur Community Hospital", "Lakeside Nursing Home",
+                 "Northgate Dental Clinic", "Old Town Physiotherapy"]
+ALT_LAYOUTS = ("modern", "receipt", "letter")
+
+
+def make_alt_invoice(rng: random.Random, number: int) -> TruthInvoice:
+    inv = make_invoice(rng, number)
+    inv.supplier_name = rng.choice(ALT_SUPPLIERS)
+    inv.customer_name = rng.choice(ALT_CUSTOMERS)
+    return inv
+
+
+def _eu(v: str) -> str:
+    """1234.5 -> '1.234,50' (European grouping)."""
+    return f"{Decimal(v):,.2f}".replace(",", "_").replace(".", ",").replace("_", ".")
+
+
+def _rate(inv: TruthInvoice) -> str:
+    """The printed rate: the TAX_RATES entry the tax was computed from (the tax itself is rounded)."""
+    sub, tax = Decimal(inv.subtotal), Decimal(inv.tax)
+    rate = min(TAX_RATES, key=lambda r: abs(sub * r - tax)) if sub else Decimal(0)
+    return f"{(rate * 100).normalize():f}"
+
+
+def draw_invoice_alt(c: canvas.Canvas, inv: TruthInvoice, layout: str) -> None:
+    w, h = A4
+    d = date.fromisoformat(inv.invoice_date)
+    sym = {"USD": "US$", "BDT": "Tk.", "EUR": "€"}[inv.currency]
+
+    if layout == "modern":
+        # Label/value grid on the right, unlabeled-ish "Prepared for" block, numbered items, code-suffixed totals.
+        c.setFont("Helvetica-Bold", 16)
+        c.drawString(50, h - 60, inv.supplier_name)
+        c.setFont("Helvetica", 9)
+        c.drawString(50, h - 75, "Plot 7, Tejgaon I/A, Dhaka 1208  |  VAT Reg. 000412398-0101")
+        c.setFont("Helvetica-Bold", 12)
+        c.drawString(50, h - 105, "TAX INVOICE")
+        c.setFont("Helvetica", 10)
+        for k, (label, value) in enumerate((("Invoice Ref", inv.invoice_number),
+                                            ("Issued", d.strftime("%d %b %Y")),
+                                            ("Terms", "Net 30"),
+                                            ("PO number", f"PO-{rng_po(inv)}"))):
+            c.drawString(360, h - 105 - 16 * k, label)
+            c.drawString(450, h - 105 - 16 * k, value)
+        c.setFont("Helvetica-Bold", 10)
+        c.drawString(50, h - 135, "Prepared for")
+        c.setFont("Helvetica", 10)
+        c.drawString(50, h - 150, inv.customer_name)
+        c.drawString(50, h - 164, "Accounts Payable Department")
+        y = h - 215
+        c.setFont("Helvetica-Bold", 9)
+        for x, label in ((50, "#"), (70, "Item"), (320, "Qty"), (370, "Rate"), (470, "Line total")):
+            c.drawString(x, y, label)
+        c.setFont("Helvetica", 10)
+        for n, li in enumerate(inv.line_items, 1):
+            y -= 18
+            c.drawString(50, y, str(n))
+            c.drawString(70, y, li["description"])
+            c.drawString(320, y, li["quantity"])
+            c.drawString(370, y, f"{Decimal(li['unit_price']):,.2f}")
+            c.drawString(470, y, f"{Decimal(li['amount']):,.2f}")
+        y -= 36
+        for label, value, bold in (("Net amount", inv.subtotal, False), (f"VAT {_rate(inv)}%", inv.tax, False),
+                                   (f"Amount payable ({inv.currency})", inv.total, True)):
+            c.setFont("Helvetica-Bold" if bold else "Helvetica", 11 if bold else 10)
+            c.drawString(320, y, label)
+            if value is not None:
+                c.drawRightString(w - 50, y, f"{Decimal(value):,.2f}")
+            y -= 18
+        c.setFont("Helvetica", 8)
+        c.drawString(50, 60, f"All amounts in {inv.currency}. Please quote the invoice reference with your payment.")
+
+    elif layout == "receipt":
+        # Narrow, centered, stacked item lines, number and date on one line without a date label.
+        cx = w / 2
+        c.setFont("Helvetica-Bold", 14)
+        c.drawCentredString(cx, h - 60, inv.supplier_name.upper())
+        c.setFont("Helvetica", 9)
+        c.drawCentredString(cx, h - 74, "12/A Agrabad C/A, Chattogram  -  Hotline 09612-000111")
+        c.setFont("Helvetica-Bold", 12)
+        c.drawCentredString(cx, h - 100, "SALES INVOICE")
+        c.setFont("Helvetica", 10)
+        left, right = cx - 140, cx + 140
+        c.drawString(left, h - 122, f"No. {inv.invoice_number}")
+        c.drawRightString(right, h - 122, d.strftime("%d-%b-%Y"))
+        c.drawString(left, h - 140, "Customer")
+        c.drawString(left, h - 154, inv.customer_name)
+        y = h - 180
+        c.line(left, y, right, y)
+        for li in inv.line_items:
+            y -= 16
+            c.drawString(left, y, li["description"])
+            y -= 14
+            c.drawString(left + 12, y, f"{li['quantity']} x {Decimal(li['unit_price']):,.2f}")
+            c.drawRightString(right, y, f"{Decimal(li['amount']):,.2f}")
+        y -= 12
+        c.line(left, y, right, y)
+        for label, value, bold in (("Items total", inv.subtotal, False), ("VAT", inv.tax, False),
+                                   ("GRAND TOTAL", inv.total, True)):
+            y -= 18
+            c.setFont("Helvetica-Bold" if bold else "Helvetica", 11 if bold else 10)
+            c.drawString(left, y, label)
+            if value is not None:
+                c.drawRightString(right, y, f"{sym} {Decimal(value):,.2f}")
+        c.setFont("Helvetica", 9)
+        c.drawCentredString(cx, y - 30, "Paid by: Bank transfer  -  Goods once sold are not returnable")
+
+    else:  # letter
+        # European business letter: sender top-right, unlabeled recipient block, distractor dates, 1.234,50 numbers.
+        c.setFont("Helvetica-Bold", 12)
+        c.drawRightString(w - 50, h - 55, inv.supplier_name)
+        c.setFont("Helvetica", 9)
+        c.drawRightString(w - 50, h - 69, "Hauptstrasse 21, 10115 Berlin")
+        c.drawRightString(w - 50, h - 81, "USt-IdNr. DE298765432")
+        c.setFont("Helvetica", 10)
+        c.drawString(50, h - 130, inv.customer_name)
+        c.drawString(50, h - 144, "Attn. Procurement")
+        c.drawString(50, h - 158, "Road 11, Banani, Dhaka 1213")
+        c.setFont("Helvetica-Bold", 14)
+        c.drawString(50, h - 200, f"Invoice {inv.invoice_number}")
+        c.setFont("Helvetica", 10)
+        delivery = d - timedelta(days=4)
+        c.drawString(50, h - 222, f"Delivery date: {delivery.strftime('%d %B %Y')}")
+        c.drawString(50, h - 236, f"Date of issue: {d.strftime('%A, %d %B %Y')}")
+        c.drawString(50, h - 250, f"Payment due: {(d + timedelta(days=14)).strftime('%d %B %Y')}")
+        y = h - 290
+        c.setFont("Helvetica-Bold", 9)
+        for x, label in ((50, "Description"), (300, "Quantity"), (370, f"Unit price ({inv.currency})"),
+                         (480, f"Total ({inv.currency})")):
+            c.drawString(x, y, label)
+        c.setFont("Helvetica", 10)
+        for li in inv.line_items:
+            y -= 18
+            c.drawString(50, y, li["description"])
+            c.drawString(300, y, li["quantity"])
+            c.drawString(370, y, _eu(li["unit_price"]))
+            c.drawString(480, y, _eu(li["amount"]))
+        y -= 34
+        for label, value, bold in (("Total excl. VAT", inv.subtotal, False), (f"VAT {_rate(inv)} %", inv.tax, False),
+                                   ("Total incl. VAT", inv.total, True)):
+            c.setFont("Helvetica-Bold" if bold else "Helvetica", 11 if bold else 10)
+            c.drawString(300, y, label)
+            if value is not None:
+                c.drawRightString(w - 50, y, f"{_eu(value)} {inv.currency}")
+            y -= 18
+        c.setFont("Helvetica", 9)
+        c.drawString(50, y - 20, "Please transfer the amount within 14 days. Kind regards, the accounts team.")
+
+
+def rng_po(inv: TruthInvoice) -> str:
+    return f"{sum(map(ord, inv.invoice_number)) % 9000 + 1000}"
+
+
+def alt_pdf_bytes(invoices: list[TruthInvoice], layout: str) -> bytes:
+    buf = io.BytesIO()
+    c = canvas.Canvas(buf, pagesize=A4)
+    for inv in invoices:
+        draw_invoice_alt(c, inv, layout)
+        c.showPage()
+    c.save()
+    return buf.getvalue()

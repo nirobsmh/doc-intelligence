@@ -184,7 +184,10 @@ def main() -> None:
 
     RESULTS.mkdir(exist_ok=True)
     stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
+    # report.md / report-heldout.md for the heuristic; report-openai.md / report-heldout-openai.md for an LLM.
     suffix = "" if dataset.resolve() == DATASET.resolve() else f"-{dataset.name}"
+    if settings.llm_provider != "heuristic":
+        suffix += f"-{settings.llm_provider}"
     (RESULTS / f"{stamp}{suffix}.json").write_text(json.dumps({"metrics": metrics, "files": per_file}, indent=2))
     (RESULTS / f"report{suffix}.md").write_text(render_report(metrics, per_file))
     print(json.dumps(metrics, indent=2))

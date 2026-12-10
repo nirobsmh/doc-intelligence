@@ -9,6 +9,7 @@ data/
 backend/data/
 backend/eval/dataset/
 backend/eval/heldout/
+backend/eval/unseen/
 backend/eval/results/*.json
 node_modules/
 .next/
