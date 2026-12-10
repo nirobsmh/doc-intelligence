@@ -130,6 +130,20 @@ def test_get_extractor_falls_back_without_key(monkeypatch):
     assert isinstance(extract_mod.get_extractor(), HeuristicExtractor)
 
 
+@pytest.mark.parametrize("provider", ["anthropic", "openai"])
+def test_get_extractor_falls_back_with_real_sdk_and_no_key(monkeypatch, provider):
+    """The default .env.example has a provider set but no key: jobs must not all fail."""
+    from app.config import get_settings
+
+    for var in ("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "OPENAI_API_KEY"):
+        monkeypatch.delenv(var, raising=False)
+    monkeypatch.setenv("HOME", "/nonexistent")  # no saved CLI sign-in profile
+    monkeypatch.setattr(get_settings(), "llm_provider", provider)
+    monkeypatch.setattr(get_settings(), "anthropic_api_key", "")
+    monkeypatch.setattr(get_settings(), "openai_api_key", "")
+    assert isinstance(extract_mod.get_extractor(), HeuristicExtractor)
+
+
 # ---------- OpenAI extractor (mocked client) ----------
 
 

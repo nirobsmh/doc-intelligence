@@ -22,10 +22,33 @@ Model output is never trusted blindly: values are re-parsed (Decimal, dates), ch
 
 ## In development
 
-<!-- Fill in honestly before submitting. Example: -->
-This project was built with the help of Claude Code (Anthropic) as a coding assistant: scaffolding the repository
-structure, drafting modules and tests, and reviewing code. Design decisions, review of all generated code,
-testing, and the evaluation were done by me. Main prompts used:
+I built this with Claude Code (Anthropic) as a pair programmer, and most of the code was written by it.
+I chose the architecture and scope, decided what to build next, ran the system locally, and reviewed and
+committed every change myself.
+
+What Claude Code did:
+
+- wrote most of the backend, frontend, tests and Docker setup from my instructions
+- built the synthetic dataset generator and the evaluation harness, ran the evaluations and summarized the
+  failures, which then drove the OCR and extractor fixes
+- found and fixed bugs, including one caught by a fresh-clone test before submission: with no API key, every
+  document failed instead of falling back to the regex extractor
+- drafted the README and architecture docs, which I edited
+
+What I did:
+
+- set the stack and requirements (FastAPI + RQ + Postgres/pgvector + Next.js, LLM extraction with validation)
+- asked for the specific changes listed below, and pushed back where results didn't hold up, for example
+  asking for a test set with unseen layouts once the first set looked too easy for the regex extractor
+- ran the stack, uploaded documents, reviewed the diffs and made the commits
+
+Main prompts, in order (lightly shortened):
 
 1. "Scaffold an AI document-intelligence system for invoices: FastAPI + RQ workers + Postgres/pgvector + Next.js…"
-2. _(add the prompts you use over the coming days)_
+2. Improve the heuristic extractor using the evaluation failures.
+3. Explain how the project works and how to test it locally; fix the Docker issues I hit.
+4. "Do I need to add an LLM for this?"
+5. "Can I use an OpenAI API key? Maybe you can add an option for that."
+6. Add a test set with different invoice layouts.
+7. "Before emailing, can we do anything to make this submission better?" (led to the fresh-clone test, the
+   `samples/` folder, screenshots and CI)

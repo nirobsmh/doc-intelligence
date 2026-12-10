@@ -1,0 +1,23 @@
+Invoice No;Invoice Date;Supplier;Customer;Currency;Description;Qty;Unit Price;Amount;Subtotal;Tax;Total
+INV-2025-00056;2025-11-24;Sundarban Foods Ltd;Riverside Pharmacy;USD;Cleaning service;8;71.74;573.92;3238.98;242.92;3481.9
+INV-2025-00056;2025-11-24;Sundarban Foods Ltd;Riverside Pharmacy;USD;Hand sanitizer 5L;8;21.74;173.92;3238.98;242.92;3481.9
+INV-2025-00056;2025-11-24;Sundarban Foods Ltd;Riverside Pharmacy;USD;Toner cartridge;1;105.49;105.49;3238.98;242.92;3481.9
+INV-2025-00056;2025-11-24;Sundarban Foods Ltd;Riverside Pharmacy;USD;Delivery charge;5;22.39;111.95;3238.98;242.92;3481.9
+INV-2025-00056;2025-11-24;Sundarban Foods Ltd;Riverside Pharmacy;USD;Wheelchair;10;227.37;2273.7;3238.98;242.92;3481.9
+INV-2025-00057;2025-03-08;Acme Office Supplies Ltd;Green Valley School;EUR;Monitor 24 inch;7;243.35;1703.45;1742.63;174.26;1916.89
+INV-2025-00057;2025-03-08;Acme Office Supplies Ltd;Green Valley School;EUR;Nursing gloves (100 pcs);3;13.06;39.18;1742.63;174.26;1916.89
+INV-2025-00058;2025-08-29;Bengal Tech Solutions;Riverside Pharmacy;EUR;Consulting hours;10;46.88;468.8;2066.7;206.67;2273.37
+INV-2025-00058;2025-08-29;Bengal Tech Solutions;Riverside Pharmacy;EUR;Wireless mouse;4;18.94;75.76;2066.7;206.67;2273.37
+INV-2025-00058;2025-08-29;Bengal Tech Solutions;Riverside Pharmacy;EUR;Toner cartridge;7;85.83;600.81;2066.7;206.67;2273.37
+INV-2025-00058;2025-08-29;Bengal Tech Solutions;Riverside Pharmacy;EUR;Printer paper A4 (box);12;21.15;253.8;2066.7;206.67;2273.37
+INV-2025-00058;2025-08-29;Bengal Tech Solutions;Riverside Pharmacy;EUR;Monitor 24 inch;3;158.37;475.11;2066.7;206.67;2273.37
+INV-2025-00058;2025-08-29;Bengal Tech Solutions;Riverside Pharmacy;EUR;Blood pressure monitor;3;64.14;192.42;2066.7;206.67;2273.37
+INV-2025-00059;2025-10-16;Meghna Logistics Co;Riverside Pharmacy;BDT;Wheelchair;12;235.3;2823.6;3425.56;171.28;3596.84
+INV-2025-00059;2025-10-16;Meghna Logistics Co;Riverside Pharmacy;BDT;Delivery charge;4;45.99;183.96;3425.56;171.28;3596.84
+INV-2025-00059;2025-10-16;Meghna Logistics Co;Riverside Pharmacy;BDT;Consulting hours;4;55.21;220.84;3425.56;171.28;3596.84
+INV-2025-00059;2025-10-16;Meghna Logistics Co;Riverside Pharmacy;BDT;Blood pressure monitor;4;49.29;197.16;3425.56;171.28;3596.84
+INV-2025-00060;2025-02-11;Contoso Hardware Inc;Dhaka Health Clinic;USD;Delivery charge;11;18.23;200.53;1102.24;82.67;1184.91
+INV-2025-00060;2025-02-11;Contoso Hardware Inc;Dhaka Health Clinic;USD;Nursing gloves (100 pcs);11;17.5;192.5;1102.24;82.67;1184.91
+INV-2025-00060;2025-02-11;Contoso Hardware Inc;Dhaka Health Clinic;USD;Monitor 24 inch;1;136.76;136.76;1102.24;82.67;1184.91
+INV-2025-00060;2025-02-11;Contoso Hardware Inc;Dhaka Health Clinic;USD;Wheelchair;1;305.57;305.57;1102.24;82.67;1184.91
+INV-2025-00060;2025-02-11;Contoso Hardware Inc;Dhaka Health Clinic;USD;Blood pressure monitor;4;66.72;266.88;1102.24;82.67;1184.91

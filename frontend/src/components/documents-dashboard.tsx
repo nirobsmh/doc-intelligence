@@ -16,20 +16,37 @@ export function DocumentsDashboard() {
   const [filters, setFilters] = useState({ q: "", status: "", needs_review: "" });
   const inputRef = useRef<HTMLInputElement>(null);
 
+  const fetchDocs = useCallback(() => {
+    const params: Record<string, string> = {};
+    Object.entries(filters).forEach(([k, v]) => v && (params[k] = v));
+    return api.listDocuments(params);
+  }, [filters]);
+
   const load = useCallback(async () => {
     try {
-      const params: Record<string, string> = {};
-      Object.entries(filters).forEach(([k, v]) => v && (params[k] = v));
-      setDocs(await api.listDocuments(params));
+      setDocs(await fetchDocs());
       setError(null);
     } catch (e) {
       setError((e as Error).message);
     }
-  }, [filters]);
+  }, [fetchDocs]);
 
+  // Reload when the filters change. The flag drops a stale response if the user
+  // keeps typing before an earlier search returns.
   useEffect(() => {
-    load();
-  }, [load]);
+    let cancelled = false;
+    fetchDocs().then(
+      (d) => {
+        if (cancelled) return;
+        setDocs(d);
+        setError(null);
+      },
+      (e: Error) => !cancelled && setError(e.message),
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, [fetchDocs]);
 
   // Poll while anything is still queued or processing.
   const active = docs.some((d) => ACTIVE.includes(d.status));

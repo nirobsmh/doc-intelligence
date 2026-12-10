@@ -1,13 +1,34 @@
 # Document Intelligence
 
+[![CI](https://github.com/nirobsmh/doc-intelligence/actions/workflows/ci.yml/badge.svg)](https://github.com/nirobsmh/doc-intelligence/actions/workflows/ci.yml)
+
 Upload invoices, receipts, scanned PDFs, photos, Excel and CSV files; get structured, validated invoice
 data you can review, correct, search and cross-verify.
+
+![Review screen: extracted fields next to the source PDF, with the wrong total flagged](docs/screenshots/review.png)
+
+## Results at a glance
+
+Measured on labeled synthetic sets (details and reproduction steps in [Evaluation](#evaluation)):
+
+| | Regex extractor (no LLM) | OpenAI `gpt-5.4-mini` |
+|---|---|---|
+| Field accuracy, layout the regex was tuned on (46 docs) | 99.1% | 98.7% |
+| Field accuracy, **3 layouts never seen during development** (36 docs) | 13.2% | **97.6%** |
+| Wrong totals flagged for review, unseen layouts | 0/9 | **9/9** |
+| Corrupted files rejected cleanly | 2/2 | 2/2 |
+
+The LLM is what makes the system work on layouts nobody wrote rules for. The regex extractor stays as a free,
+offline fallback, and every value from either one goes through the same grounding check and validation.
+
+## Features
 
 - **Ingestion**: PDF (text layer + OCR for scanned pages), JPG/PNG/TIFF (multi-frame), XLSX/XLS (all sheets), CSV
   (delimiter/encoding sniffing). Corrupted, encrypted and disguised files fail cleanly.
 - **AI extraction**: invoice number, date, supplier, customer, subtotal, tax, total, currency, line items —
-  Claude with a strict JSON schema; nulls instead of guesses; per-field evidence and confidence; a grounding check
-  that downgrades any value not present in the source text.
+  Claude or OpenAI (`LLM_PROVIDER`) with a strict JSON schema; nulls instead of guesses; per-field evidence and
+  confidence; a grounding check that downgrades any value not present in the source text. Without a key it falls
+  back to the regex extractor.
 - **Validation**: missing/invalid fields, subtotal + tax ≠ total, line items ≠ subtotal, qty × price ≠ amount,
   duplicates, suspicious tax, future dates → `needs_review`.
 - **Cross-verification**: PDF ↔ PDF and PDF ↔ Excel, matched by invoice number, field-by-field diff.
@@ -25,8 +46,19 @@ docker compose up --build
 
 - UI: http://localhost:3000 (set `FRONTEND_PORT` in `.env` if 3000 is taken, and add that origin to `CORS_ORIGINS`)
 - API docs (OpenAPI): http://localhost:8000/docs
+- Files to try: drag the contents of [`samples/`](samples/) into the UI. Its README says what each one shows
+  (scan, poor photo, wrong total, duplicate, 6-invoice batch, Excel/CSV ledgers, unseen layouts, corrupted file).
+
+With no API key set, it runs on the regex extractor. The first start downloads the embedding model for semantic
+search, so the first documents take longer.
 
 If you set `API_KEY` in `.env`, also build the frontend with `NEXT_PUBLIC_API_KEY` (demo only; see Security).
+
+## Screenshots
+
+| Upload and track | Search (keyword + semantic, fused) | Cross-verify PDF ↔ Excel |
+|---|---|---|
+| ![Dashboard](docs/screenshots/dashboard.png) | ![Search](docs/screenshots/search.png) | ![Cross-verify](docs/screenshots/reconcile.png) |
 
 ## Local development
 
@@ -88,6 +120,10 @@ docker compose up -d postgres
 TEST_DATABASE_URL=postgresql+psycopg://docintel:docintel@localhost:5432/docintel_test uv run pytest  # + API tests
 uv run pytest -m live_llm   # real extraction; runs the Claude and/or OpenAI test for whichever key is set
 ```
+
+CI ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) runs the unit and API tests against Postgres with
+Tesseract installed, regenerates the dataset and runs the heuristic evaluation (the report appears in the job
+summary), and lints and builds the frontend.
 
 ## Evaluation
 

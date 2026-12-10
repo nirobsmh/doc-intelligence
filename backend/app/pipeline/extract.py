@@ -51,6 +51,11 @@ class AnthropicExtractor:
         self.model = settings.llm_model
         self.name = f"anthropic:{self.model}"
         self.client = anthropic.Anthropic(api_key=settings.anthropic_api_key or None, max_retries=4)
+        # The SDK only complains about missing credentials on the first request, which would
+        # fail every job. Fail here instead so get_extractor() falls back to the heuristic.
+        c = self.client
+        if not (c.api_key or getattr(c, "auth_token", None) or getattr(c, "credentials", None)):
+            raise RuntimeError("no Anthropic credentials configured (set ANTHROPIC_API_KEY)")
 
     def extract(self, text: str, images: list[bytes] | None = None) -> list[InvoiceExtraction]:
         content: list[dict] = []

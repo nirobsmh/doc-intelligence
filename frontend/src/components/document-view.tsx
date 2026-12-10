@@ -20,9 +20,17 @@ export function DocumentView({ params }: { params: Promise<{ id: string }> }) {
     }
   }, [id]);
 
+  // Initial load. The flag drops a late response if the id changes first.
   useEffect(() => {
-    load();
-  }, [load]);
+    let cancelled = false;
+    api.getDocument(id).then(
+      (d) => !cancelled && setDoc(d),
+      (e: Error) => !cancelled && setError(e.message),
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, [id]);
 
   const active = doc && (doc.status === "queued" || doc.status === "processing");
   useEffect(() => {
