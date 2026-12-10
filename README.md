@@ -97,6 +97,8 @@ uv run python -m eval.generate_dataset --n 40   # labeled synthetic dataset (see
 uv run python -m eval.run_eval                  # writes eval/results/report.md + JSON
 uv run python -m eval.generate_dataset --seed 2027 --out eval/heldout   # held-out set
 uv run python -m eval.run_eval --dataset eval/heldout                   # writes eval/results/report-heldout.md
+uv run python -m eval.generate_dataset --unseen --n 36 --seed 99 --out eval/unseen   # 3 layouts never tuned on
+LLM_PROVIDER=openai uv run python -m eval.run_eval --dataset eval/unseen  # writes report-unseen-openai.md
 ```
 
 The dataset generator produces documents with known ground truth: digital PDFs, scanned PDFs, poor-quality
@@ -131,20 +133,82 @@ check flags those invoices for manual review, so they are caught rather than sil
 
 **Limitations.** I tuned these fixes on the first set, so the held-out set (a different seed, never examined) is
 the fairer number. Both sets come from the same generator and invoice layout, so they measure robustness to scan
-and photo noise, not to unseen layouts. Unfamiliar layouts are what the LLM extractor is for.
+and photo noise, not to unseen layouts. The [unseen-layout set](#results-on-unseen-layouts) below measures that.
 
-**LLM extractors.** Two LLM providers are implemented behind the same interface: `AnthropicExtractor` (Claude)
-and `OpenAIExtractor` (`OPENAI_MODEL`, default `gpt-5.4-mini`). Both send the same prompt, use structured outputs
-with the same `ExtractionBatch` schema, and their results go through the same grounding check and validation.
-Unit tests cover both with mocked clients. Live numbers aren't in this report yet because no API credentials were
-available while building it. To produce them, set the provider's key in `.env`, then:
+### Results with an LLM (OpenAI `gpt-5.4-mini`)
+
+Two LLM providers are implemented behind the same interface: `AnthropicExtractor` (Claude) and
+`OpenAIExtractor` (`OPENAI_MODEL`, default `gpt-5.4-mini`). Both send the same prompt, use structured outputs with
+the same `ExtractionBatch` schema, and go through the same grounding check and validation. Live numbers below are
+for OpenAI on the main set; the Claude path is covered by mocked unit tests only, since no Anthropic key was
+available.
+
+| Metric | Heuristic | OpenAI `gpt-5.4-mini` |
+|---|---|---|
+| Field accuracy (all fields) | 99.1% | 98.7% |
+| Poor-quality phone photos | 95.3% | 92.2% |
+| Scanned PDFs | 96.9% | 96.9% |
+| Digital PDFs, images, Excel, CSV, batch PDF | 100% | 100% |
+| Invoice recall / line-item recall | 100% / 97.7% | 100% / 99.7% |
+| Injected errors flagged / corrupted files rejected | 10/10, 2/2 | 10/10, 2/2 |
+| Seconds per document (p50 / p95) | 0.29 / 0.55 | 3.1 / 5.7 |
+
+What the comparison shows:
+
+- **Both miss the same five fields.** Each is an OCR character error in the source text, so neither extractor
+  can recover the true value from text alone. Validation flags these invoices for review either way.
+- **The LLM's two extra misses are currency on poor photos.** OCR read "Currency: BDT" as "Cunency: BOT". The
+  heuristic extractor snaps "BOT" to the nearest known ISO code; the model follows the prompt's "copy exactly"
+  rule and does not.
+- **The LLM is better at line items** (99.7% vs 97.7%).
+- **The heuristic is about 10× faster and free**, but only because these documents share one generated layout.
+  The next section shows what happens when they don't.
+
+### Results on unseen layouts
+
+The set above flatters the heuristic extractor: every document uses the one layout its patterns were tuned on.
+So I added 36 documents in three layouts that no part of the system was tuned on (`--unseen` in
+`generate_dataset.py`), each as a digital PDF, a good scan, a poor phone photo and a PDF with a wrong total:
+
+- **modern**: label/value grid ("Invoice Ref", "Issued"), an unlabeled "Prepared for" block, numbered item rows,
+  "Net amount" / "VAT 15%" / "Amount payable (BDT)".
+- **receipt**: narrow and centered; number and date on one line with no date label; two-line item rows
+  ("8 x 51.10"); "Items total" / "GRAND TOTAL" with US$, Tk. or € prefixes.
+- **letter**: European letter with the recipient block unlabeled, a delivery date and a due date around the
+  "Date of issue", and amounts written `1.234,50`.
+
+Supplier and customer names are also new, so nothing can be matched from memory.
+
+| Metric | Heuristic | OpenAI `gpt-5.4-mini` |
+|---|---|---|
+| Field accuracy (all fields) | 13.2% | 97.6% |
+| Digital PDFs / scans / poor photos | 11.8% / 12.5% / 16.7% | 99.3% / 98.6% / 93.1% |
+| Invoice recall | 33.3% | 100% |
+| Line-item recall | 0% | 95.6% |
+| Injected wrong totals flagged | 0/9 | 9/9 |
+
+The regex extractor collapses: it finds no dates, customers, subtotals or line items once the labels change.
+OpenAI keeps every invoice number, date, subtotal and total correct, and picks the issue date over the delivery and
+due dates in every letter. Its 7 wrong fields out of 288:
+
+- 4 customer names: three garbled by OCR on poor photos, and one on a digital PDF where the model merged
+  "Old Town Physiotherapy" with the "Accounts Payable Department" line under it.
+- 1 supplier name and 1 currency, both OCR errors on poor photos.
+- 1 tax: OCR read VAT "0.00" as "0.60". Subtotal + tax then no longer equals the total, so validation flags it.
+
+This is the result that justifies the LLM: the heuristic is only usable on layouts it was written for.
+
+To reproduce, set the provider's key in `.env`, then:
 
 ```bash
-LLM_PROVIDER=anthropic uv run python -m eval.run_eval   # or LLM_PROVIDER=openai
+LLM_PROVIDER=openai uv run python -m eval.run_eval      # or LLM_PROVIDER=anthropic
 ```
 
-Full reports: [`backend/eval/results/report.md`](backend/eval/results/report.md) and
-[`backend/eval/results/report-heldout.md`](backend/eval/results/report-heldout.md).
+The eval stops with an error if the requested LLM cannot start, rather than quietly measuring the heuristic
+extractor.
+
+Full reports in [`backend/eval/results/`](backend/eval/results/): `report.md`, `report-heldout.md` and
+`report-unseen.md` (heuristic), and `report-openai.md` and `report-unseen-openai.md` (OpenAI).
 
 ## Security notes
 

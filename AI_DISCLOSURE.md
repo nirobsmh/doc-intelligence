@@ -5,7 +5,9 @@
 Invoice field extraction uses an LLM chosen with `LLM_PROVIDER`: the Claude API (`claude-opus-5-5`, set with
 `LLM_MODEL`) or the OpenAI API (`gpt-5.4-mini`, set with `OPENAI_MODEL`). Both get the same prompt and schema.
 Without credentials (`LLM_PROVIDER=heuristic`), a regex and OCR-tolerant extractor with no AI is used instead.
-The evaluation numbers in the README come from that extractor; both LLM paths are covered by mocked unit tests.
+The README reports evaluation numbers for the heuristic extractor and for OpenAI `gpt-5.4-mini`, including a
+set of unseen layouts. Both LLM paths
+have mocked unit tests; the Claude path has not been run live.
 The exact prompt is `SYSTEM_PROMPT` in [`backend/app/pipeline/extract.py`](backend/app/pipeline/extract.py); the
 output schema is `ExtractionBatch` in [`backend/app/schemas.py`](backend/app/schemas.py) and is enforced with
 structured outputs. Key prompt rules:
