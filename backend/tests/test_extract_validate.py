@@ -8,7 +8,7 @@ from types import SimpleNamespace
 import pytest
 
 from app.pipeline import extract as extract_mod
-from app.pipeline.extract import AnthropicExtractor, HeuristicExtractor
+from app.pipeline.extract import AnthropicExtractor, HeuristicExtractor, OpenAIExtractor
 from app.pipeline.normalize import NormalizedInvoice, normalize, parse_amount, parse_date
 from app.pipeline.pdf import ingest_pdf
 from app.pipeline.validate import dedupe_key, needs_review, validate
@@ -127,6 +127,76 @@ def test_get_extractor_falls_back_without_key(monkeypatch):
         raise RuntimeError("no key")
 
     monkeypatch.setattr(extract_mod, "AnthropicExtractor", boom)
+    assert isinstance(extract_mod.get_extractor(), HeuristicExtractor)
+
+
+# ---------- OpenAI extractor (mocked client) ----------
+
+
+def _openai_extractor_with(message, finish_reason="stop", effort="low"):
+    calls = []
+
+    def parse(**kwargs):
+        calls.append(kwargs)
+        return SimpleNamespace(choices=[SimpleNamespace(message=message, finish_reason=finish_reason)])
+
+    ext = OpenAIExtractor.__new__(OpenAIExtractor)
+    ext.model, ext.name, ext.reasoning_effort = "gpt-test", "openai:test", effort
+    ext.client = SimpleNamespace(chat=SimpleNamespace(completions=SimpleNamespace(parse=parse)))
+    return ext, calls
+
+
+def test_openai_extractor_returns_parsed_invoices():
+    parsed = ExtractionBatch(invoices=[InvoiceExtraction(
+        invoice_number="INV-7", invoice_date=None, supplier_name="Acme", customer_name=None,
+        subtotal=None, tax=None, total="5.00", currency="BDT", line_items=[], evidence=[], notes=None)])
+    ext, calls = _openai_extractor_with(SimpleNamespace(parsed=parsed, refusal=None))
+    out = ext.extract("Invoice INV-7 ...", images=[b"\x89PNG fake"])
+    assert out[0].invoice_number == "INV-7"
+    sent = calls[0]
+    assert sent["response_format"] is ExtractionBatch
+    assert sent["reasoning_effort"] == "low"
+    assert sent["messages"][0] == {"role": "system", "content": extract_mod.SYSTEM_PROMPT}
+    user = sent["messages"][1]["content"]
+    assert user[0]["image_url"]["url"].startswith("data:image/png;base64,")  # low-confidence page sent as image
+
+
+def test_openai_extractor_omits_effort_when_unset():
+    parsed = ExtractionBatch(invoices=[])
+    ext, calls = _openai_extractor_with(SimpleNamespace(parsed=parsed, refusal=None), effort="")
+    assert ext.extract("no invoice here") == []
+    assert "reasoning_effort" not in calls[0]
+
+
+@pytest.mark.parametrize("message,finish", [
+    (SimpleNamespace(parsed=None, refusal="I can't help with that"), "stop"),
+    (SimpleNamespace(parsed=None, refusal=None), "length"),
+    (SimpleNamespace(parsed=None, refusal=None), "stop"),
+])
+def test_openai_extractor_raises_on_bad_output(message, finish):
+    ext, _ = _openai_extractor_with(message, finish_reason=finish)
+    with pytest.raises(RuntimeError):
+        ext.extract("text")
+
+
+def test_get_extractor_selects_openai(monkeypatch):
+    from app.config import get_settings
+
+    monkeypatch.setattr(get_settings(), "llm_provider", "openai")
+    monkeypatch.setattr(get_settings(), "openai_api_key", "sk-test-not-real")
+    ext = extract_mod.get_extractor()
+    assert isinstance(ext, OpenAIExtractor) and ext.name.startswith("openai:")
+
+
+def test_get_extractor_openai_falls_back_without_key(monkeypatch):
+    from app.config import get_settings
+
+    monkeypatch.setattr(get_settings(), "llm_provider", "openai")
+
+    def boom():
+        raise RuntimeError("no key")
+
+    monkeypatch.setattr(extract_mod, "OpenAIExtractor", boom)
     assert isinstance(extract_mod.get_extractor(), HeuristicExtractor)
 
 
@@ -253,3 +323,13 @@ def test_currency_snap_rejects_unknown_codes():
     assert extract_mod._snap_currency("BOT") == "BDT"
     assert extract_mod._snap_currency("USO") == "USD"
     assert extract_mod._snap_currency("XYZ") is None
+
+
+@pytest.mark.live_llm
+@pytest.mark.skipif(not os.environ.get("OPENAI_API_KEY"), reason="OPENAI_API_KEY not set")
+def test_live_openai_extraction(invoice, digital_pdf):
+    pages, _ = ingest_pdf(digital_pdf)
+    [ext] = OpenAIExtractor().extract(pages[0].text)
+    inv = normalize(ext.model_dump(), pages[0].text)
+    assert inv.invoice_number == invoice.invoice_number
+    assert inv.total == Decimal(invoice.total)

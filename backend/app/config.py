@@ -14,10 +14,14 @@ class Settings(BaseSettings):
 
     api_key: str = ""
 
-    llm_provider: str = "anthropic"  # anthropic | heuristic
+    llm_provider: str = "anthropic"  # anthropic | openai | heuristic
     # Optional: when empty the SDK falls back to the ANTHROPIC_API_KEY env var or an `ant auth login` profile.
     anthropic_api_key: str = ""
     llm_model: str = "claude-opus-5-5"
+    # OpenAI provider. When the key is empty the SDK falls back to the OPENAI_API_KEY env var.
+    openai_api_key: str = ""
+    openai_model: str = "gpt-5.4-mini"
+    openai_reasoning_effort: str = "low"  # empty for models that do not take reasoning_effort
     llm_max_chars_per_call: int = 60_000
 
     embeddings_provider: str = "fastembed"  # fastembed | fake

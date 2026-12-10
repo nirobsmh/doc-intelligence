@@ -68,6 +68,10 @@ def main() -> None:
     labels = json.loads((dataset / "labels.json").read_text())
     extractor = get_extractor()
     settings = get_settings()
+    if settings.llm_provider != "heuristic" and extractor.name.startswith("heuristic"):
+        # The app degrades to the heuristic extractor when the LLM is unavailable; an eval must not.
+        raise SystemExit(f"LLM_PROVIDER={settings.llm_provider} but that extractor could not start (see warning above). "
+                         "Set its API key in .env, or run with LLM_PROVIDER=heuristic.")
 
     field_hits: dict[str, list[bool]] = defaultdict(list)
     kind_field_hits: dict[str, list[bool]] = defaultdict(list)

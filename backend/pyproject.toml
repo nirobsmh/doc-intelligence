@@ -25,6 +25,7 @@ dependencies = [
     "anthropic>=1.0",
     "fastembed>=0.4",
     "python-dateutil>=2.9",
+    "openai>=1.92",
 ]
 
 [dependency-groups]
@@ -40,5 +41,5 @@ testpaths = ["tests"]
 pythonpath = ["."]
 markers = [
     "db: needs a running Postgres (TEST_DATABASE_URL)",
-    "live_llm: calls the real LLM API (needs ANTHROPIC_API_KEY)",
+    "live_llm: calls the real LLM API (needs ANTHROPIC_API_KEY or OPENAI_API_KEY)",
 ]

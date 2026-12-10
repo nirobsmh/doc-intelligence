@@ -3,6 +3,7 @@
 - AnthropicExtractor: Claude with structured outputs (schema-validated JSON). Every field is
   nullable and each value must cite the text it came from; uncited values are downgraded later
   by the grounding check in normalize.py.
+- OpenAIExtractor: the same prompt and schema through OpenAI structured outputs (strict JSON schema).
 - HeuristicExtractor: regex-based fallback so the pipeline runs (and tests pass) without an API key.
 """
 
@@ -79,6 +80,45 @@ class AnthropicExtractor:
         if response.stop_reason == "max_tokens":
             raise RuntimeError("Extraction output truncated (max_tokens); segment is too large")
         parsed = response.parsed_output
+        if parsed is None:
+            raise RuntimeError("Model returned no parseable output")
+        return parsed.invoices
+
+
+class OpenAIExtractor:
+    def __init__(self) -> None:
+        import openai
+
+        settings = get_settings()
+        self.model = settings.openai_model
+        self.reasoning_effort = settings.openai_reasoning_effort
+        self.name = f"openai:{self.model}"
+        self.client = openai.OpenAI(api_key=settings.openai_api_key or None, max_retries=4)
+
+    def extract(self, text: str, images: list[bytes] | None = None) -> list[InvoiceExtraction]:
+        content: list[dict] = []
+        # Low-confidence OCR pages are also sent as images so the model can read them directly.
+        for png in (images or [])[:5]:
+            data = base64.standard_b64encode(png).decode()
+            content.append({"type": "image_url", "image_url": {"url": f"data:image/png;base64,{data}"}})
+        content.append({"type": "text", "text": f"<document>\n{text}\n</document>\n\nExtract every invoice in this document."})
+
+        kwargs: dict = {}
+        if self.reasoning_effort:
+            kwargs["reasoning_effort"] = self.reasoning_effort
+        completion = self.client.chat.completions.parse(
+            model=self.model,
+            max_completion_tokens=16000,
+            messages=[{"role": "system", "content": SYSTEM_PROMPT}, {"role": "user", "content": content}],
+            response_format=ExtractionBatch,  # SDK turns the Pydantic model into a strict JSON schema
+            **kwargs,
+        )
+        choice = completion.choices[0]
+        if choice.message.refusal:
+            raise RuntimeError(f"Model declined to extract: {choice.message.refusal}")
+        if choice.finish_reason == "length":
+            raise RuntimeError("Extraction output truncated (max_completion_tokens); segment is too large")
+        parsed = choice.message.parsed
         if parsed is None:
             raise RuntimeError("Model returned no parseable output")
         return parsed.invoices
@@ -241,9 +281,10 @@ class HeuristicExtractor:
 
 def get_extractor() -> Extractor:
     settings = get_settings()
-    if settings.llm_provider == "anthropic":
+    llm = {"anthropic": AnthropicExtractor, "openai": OpenAIExtractor}.get(settings.llm_provider)
+    if llm is not None:
         try:
-            return AnthropicExtractor()
+            return llm()
         except Exception as e:  # missing key / SDK problem: degrade rather than fail every job
-            log.warning("Anthropic extractor unavailable (%s); using heuristic extractor", e)
+            log.warning("%s extractor unavailable (%s); using heuristic extractor", settings.llm_provider, e)
     return HeuristicExtractor()
