@@ -167,6 +167,10 @@ What changed between the baseline and the second column:
 The remaining errors are genuine OCR character errors ("Schoo!", "2083.50" for 2053.50). The totals-consistency
 check flags those invoices for manual review, so they are caught rather than silently accepted.
 
+These numbers were measured on macOS. On Linux (CI and the Docker image) the main set scores 98.9% field accuracy
+and 97.0% line-item recall. The generated files are byte-identical on both platforms, but OCR reads the customer
+name on one poor phone photo (`photo_poor_037.jpg`) differently, even with the same Tesseract version (5.5.0).
+
 **Limitations.** I tuned these fixes on the first set, so the held-out set (a different seed, never examined) is
 the fairer number. Both sets come from the same generator and invoice layout, so they measure robustness to scan
 and photo noise, not to unseen layouts. The [unseen-layout set](#results-on-unseen-layouts) below measures that.
