@@ -125,6 +125,8 @@ CI ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) runs the unit and AP
 Tesseract installed, regenerates the dataset and runs the heuristic evaluation (the report appears in the job
 summary), and lints and builds the frontend.
 
+Latest results and what each test file covers: [docs/test-results.md](docs/test-results.md).
+
 ## Evaluation
 
 ```bash
