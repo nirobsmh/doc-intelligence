@@ -5,6 +5,8 @@
 Upload invoices, receipts, scanned PDFs, photos, Excel and CSV files; get structured, validated invoice
 data you can review, correct, search and cross-verify.
 
+**▶ Walkthrough video: https://youtu.be/jsAWM6_Zl0A**
+
 ![Review screen: extracted fields next to the source PDF, with the wrong total flagged](docs/screenshots/review.png)
 
 ## Results at a glance
